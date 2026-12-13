@@ -1,0 +1,46 @@
+#version 450
+// Scale the captured frame into the encoder's frame, keeping its aspect
+// ratio (black bars around it).
+//
+// Rebuild scale.spv after editing: glslc -O shaders/scale.comp -o shaders/scale.spv
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0) uniform sampler2D src;
+// The output image's memory, viewed as RGBA; `swap_rb` stores BGRA into it.
+layout(binding = 1, rgba8) uniform writeonly image2D dst;
+
+layout(push_constant) uniform Params {
+	// The rectangle of `dst` the picture goes into; the rest is black.
+	ivec2 content_min;
+	ivec2 content_max;
+	// Taps per axis per output pixel: more when shrinking, so text stays
+	// readable instead of aliasing.
+	int taps;
+	int swap_rb;
+} params;
+
+void main() {
+	ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(p, imageSize(dst)))) {
+		return;
+	}
+	vec4 color = vec4(0.0, 0.0, 0.0, 1.0);
+	if (all(greaterThanEqual(p, params.content_min)) && all(lessThan(p, params.content_max))) {
+		vec2 content_size = vec2(params.content_max - params.content_min);
+		vec2 pixel = vec2(p - params.content_min);
+		vec3 sum = vec3(0.0);
+		int n = max(params.taps, 1);
+		for (int y = 0; y < n; y++) {
+			for (int x = 0; x < n; x++) {
+				vec2 sub = (vec2(x, y) + 0.5) / float(n);
+				sum += texture(src, (pixel + sub) / content_size).rgb;
+			}
+		}
+		color.rgb = sum / float(n * n);
+	}
+	if (params.swap_rb != 0) {
+		color = color.bgra;
+	}
+	imageStore(dst, p, color);
+}

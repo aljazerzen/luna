@@ -1,0 +1,18 @@
+# Start luna with the desktop session:
+#   systemctl --user enable --now luna
+# The first start shows the screen-sharing dialog; later starts restore the
+# choice. Pairing PINs are asked for in a notification.
+[Unit]
+Description=luna: stream this desktop to Moonlight
+PartOf=graphical-session.target
+After=graphical-session.target xdg-desktop-portal.service pipewire.service
+
+[Service]
+ExecStart=@bindir@/luna
+# Exits cleanly when the shared screen or window goes away; restart only on
+# errors.
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
